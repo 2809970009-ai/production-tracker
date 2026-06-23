@@ -1,6 +1,7 @@
 node_modules/
 data.db
-data.db-shm
 data.db-wal
-*.log
+data.db-shm
+*.db
 .DS_Store
+.env

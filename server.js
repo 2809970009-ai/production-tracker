@@ -9,7 +9,8 @@ const { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, ImageR
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const JWT_SECRET = crypto.randomBytes(32).toString('hex');
+// 持久化JWT密钥：优先使用环境变量，否则使用固定默认值（云端重启不会让所有人掉线）
+const JWT_SECRET = process.env.JWT_SECRET || '27b19e4cb60363a978b68327613dafb5071cacd425f3e452fd4ff0df64210ea4';
 
 // Middleware
 app.use(cors());
@@ -505,7 +506,9 @@ app.get('/api/qr/:sn', (req, res) => {
     if (!item) return res.status(404).json({ error: '未找到数据' });
 
     // QR code contains SN + the worker page URL
-    const qrData = req.hostname + ':' + PORT + '/worker-scan.html?sn=' + item.sn_no;
+    // 自动使用请求来源的host（支持localhost/LAN IP/localtunnel等）
+    const baseUrl = req.protocol + '://' + req.get('host');
+    const qrData = baseUrl + '/index.html?sn=' + item.sn_no;
 
     QRCode.toBuffer(qrData, { width: 300, margin: 2 }, (err, buffer) => {
       if (err) return res.status(500).json({ error: '生成二维码失败' });
@@ -525,10 +528,9 @@ app.post('/api/admin/generate-docx', authMiddleware, adminMiddleware, async (req
     const items = db.prepare('SELECT * FROM items ORDER BY id').all();
     if (items.length === 0) return res.status(400).json({ error: '没有数据可生成' });
 
-    // Build server URL from request
-    const protocol = req.protocol;
-    const host = req.get('host');
-    const serverUrl = protocol + '://' + host;
+    // 使用请求中指定的基础地址，或自动使用请求来源的host
+    const baseUrl = (req.query && req.query.baseUrl) || req.body?.baseUrl || (req.protocol + '://' + req.get('host'));
+    const serverUrl = baseUrl;
 
     const children = [];
 
@@ -645,7 +647,7 @@ app.get('/api/admin/export', authMiddleware, adminMiddleware, (req, res) => {
     if (type === 'all' || type === 'workers') {
       if (csv) csv += '\n\n';
       csv += '\uFEFF人员统计\n';
-      csv += '员工姓名,完成工序总数\n';
+      csv += '生产人员,完成工序总数\n';
       const workers = db.prepare(`
         SELECT wr.worker_name, COUNT(wr.id) as cnt
         FROM work_records wr
@@ -693,5 +695,9 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log('  本地: http://localhost:' + PORT);
   console.log('  局域网: http://' + localIP + ':' + PORT);
   console.log('  管理员: admin / admin123');
+  console.log('');
+  console.log('  ★ 重要：生成WPS文档前，请通过局域网IP或');
+  console.log('    公网地址访问admin.html，这样二维码里的');
+  console.log('    链接才能被其他设备（手机/电脑）打开。');
   console.log('========================================');
 });
