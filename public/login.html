@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>管理员登录 - 生产工序追踪</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #f0f2f5; min-height:100vh; display:flex; align-items:center; justify-content:center; }
+.container { background:#fff; border-radius:16px; box-shadow:0 4px 24px rgba(0,0,0,0.08); padding:40px; width:100%; max-width:400px; margin:20px; }
+h1 { text-align:center; color:#1a1a2e; font-size:24px; margin-bottom:8px; }
+.subtitle { text-align:center; color:#888; font-size:14px; margin-bottom:32px; }
+.admin-info { background:#fff8e6; border:1.5px solid #ffe58f; border-radius:10px; padding:16px; margin-bottom:24px; text-align:center; }
+.admin-info p { font-size:13px; color:#8c6d20; line-height:1.8; }
+.admin-info strong { color:#5c3d00; font-size:14px; }
+.form-group { margin-bottom:20px; }
+.form-group label { display:block; margin-bottom:6px; font-size:14px; color:#333; font-weight:500; }
+.form-group input { width:100%; padding:12px 16px; border:1.5px solid #e0e0e0; border-radius:10px; font-size:15px; outline:none; background:#fafafa; transition:border .2s; }
+.form-group input:focus { border-color:#4f6ef7; background:#fff; }
+.btn { width:100%; padding:14px; border:none; border-radius:10px; font-size:16px; font-weight:600; cursor:pointer; transition:all .2s; }
+.btn-primary { background:#4f6ef7; color:#fff; }
+.btn-primary:hover { background:#3b5de7; }
+.btn-primary:active { transform:scale(0.98); }
+.error { background:#fff2f0; color:#e74c3c; padding:10px 14px; border-radius:8px; font-size:13px; margin-bottom:16px; display:none; }
+.worker-link { text-align:center; margin-top:20px; }
+.worker-link a { color:#4f6ef7; text-decoration:none; font-size:14px; }
+.worker-link a:hover { text-decoration:underline; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🔧 生产工序追踪</h1>
+  <p class="subtitle">管理员登录</p>
+
+  <div class="admin-info">
+    <p>👤 默认管理员<br><strong>admin</strong> / <strong>admin123</strong></p>
+  </div>
+
+  <div id="errorMsg" class="error"></div>
+
+  <div class="form-group">
+    <label>账号</label>
+    <input type="text" id="loginUsername" placeholder="请输入管理员账号" autocomplete="off">
+  </div>
+  <div class="form-group">
+    <label>密码</label>
+    <input type="password" id="loginPassword" placeholder="请输入密码" onkeydown="if(event.key==='Enter')login()">
+  </div>
+  <button class="btn btn-primary" onclick="login()">登录管理后台</button>
+
+  <div class="worker-link">
+    <a href="/index.html">我是工人，进入工作台 →</a>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+function getAPI() { return (window.APP_CONFIG && window.APP_CONFIG.API_URL) || ''; }
+
+function showError(msg) {
+  const el=document.getElementById('errorMsg');
+  el.textContent=msg; el.style.display='block';
+}
+
+async function login() {
+  document.getElementById('errorMsg').style.display='none';
+  const username = document.getElementById('loginUsername').value.trim();
+  const password = document.getElementById('loginPassword').value.trim();
+  if (!username || !password) return showError('请输入账号和密码');
+  try {
+    const res = await fetch(getAPI()+'/api/login', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username,password})
+    });
+    const data = await res.json();
+    if (!res.ok) return showError(data.error);
+    localStorage.setItem('token', data.token);
+    localStorage.setItem('username', data.username);
+    localStorage.setItem('role', data.role);
+    window.location.href = '/admin.html';
+  } catch(e) { showError('网络错误，请检查服务器连接'); }
+}
+</script>
+</body>
+</html>

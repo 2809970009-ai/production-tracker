@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>工序确认 - 生产工序追踪</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background:#f5f6fa; min-height:100vh; padding-bottom:40px; }
+.header { background:linear-gradient(135deg,#4f6ef7,#6c8cff); color:#fff; padding:14px 20px; text-align:center; position:sticky; top:0; z-index:100; }
+.header h2 { font-size:16px; }
+.header .sub { font-size:12px; opacity:.8; margin-top:2px; }
+.page { padding:16px; max-width:600px; margin:0 auto; }
+
+/* Name Input */
+.name-section { background:#fff; border-radius:16px; padding:20px; box-shadow:0 2px 12px rgba(0,0,0,0.04); margin-bottom:16px; }
+.name-section label { display:block; font-size:14px; color:#333; font-weight:600; margin-bottom:10px; }
+.name-input-row { display:flex; gap:8px; }
+.name-input-row input { flex:1; padding:12px 16px; border:1.5px solid #e0e0e0; border-radius:10px; font-size:15px; outline:none; }
+.name-input-row input:focus { border-color:#4f6ef7; }
+.name-input-row button { padding:12px 20px; background:#4f6ef7; color:#fff; border:none; border-radius:10px; font-size:15px; font-weight:600; cursor:pointer; white-space:nowrap; }
+.name-set { display:none; background:#e8f5e9; padding:12px 16px; border-radius:10px; margin-top:12px; }
+.name-set .worker-name-display { font-weight:700; color:#2e7d32; font-size:16px; }
+.name-set .change-link { color:#4f6ef7; font-size:12px; cursor:pointer; margin-left:8px; }
+
+/* Scan */
+.scan-section { background:#fff; border-radius:16px; padding:20px; box-shadow:0 2px 12px rgba(0,0,0,0.04); margin-bottom:16px; }
+.scan-title { font-size:15px; font-weight:600; color:#1a1a2e; margin-bottom:14px; }
+#reader { width:100%; border-radius:12px; overflow:hidden; margin-bottom:12px; }
+.or-divider { text-align:center; color:#bbb; font-size:13px; margin:16px 0; }
+.input-group { display:flex; gap:8px; }
+.input-group input { flex:1; padding:12px 16px; border:1.5px solid #e0e0e0; border-radius:10px; font-size:15px; outline:none; }
+.input-group input:focus { border-color:#4f6ef7; }
+.input-group button { padding:12px 20px; background:#4f6ef7; color:#fff; border:none; border-radius:10px; font-size:15px; font-weight:600; cursor:pointer; white-space:nowrap; }
+
+/* Item Card */
+.item-card { background:#fff; border-radius:16px; padding:20px; box-shadow:0 2px 12px rgba(0,0,0,0.04); margin-bottom:16px; display:none; }
+.sn-badge { display:inline-block; background:#4f6ef7; color:#fff; padding:4px 14px; border-radius:20px; font-size:13px; margin-bottom:14px; }
+.info-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.info-item { background:#f8f9ff; padding:10px 14px; border-radius:8px; }
+.info-item .label { font-size:11px; color:#888; margin-bottom:2px; }
+.info-item .value { font-size:13px; color:#1a1a2e; font-weight:500; word-break:break-all; }
+.info-item.full { grid-column:1/-1; }
+
+/* Process */
+.process-section { background:#fff; border-radius:16px; padding:20px; box-shadow:0 2px 12px rgba(0,0,0,0.04); display:none; }
+.process-title { font-size:15px; font-weight:600; color:#1a1a2e; margin-bottom:14px; }
+.process-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.process-card { background:#f8f9ff; border:2px solid #e8eaff; border-radius:14px; padding:18px 14px; text-align:center; cursor:pointer; transition:all .2s; position:relative; }
+.process-card:hover:not(.disabled) { border-color:#4f6ef7; transform:translateY(-2px); box-shadow:0 4px 16px rgba(79,110,247,0.12); }
+.process-card:active:not(.disabled) { transform:scale(0.97); background:#eef0ff; }
+.process-card .p-icon { font-size:30px; margin-bottom:6px; }
+.process-card .p-name { font-size:15px; font-weight:600; color:#1a1a2e; }
+.process-card .p-hint { font-size:11px; color:#aaa; margin-top:2px; }
+.process-card.disabled { background:#f0f0f0; border-color:#e0e0e0; cursor:not-allowed; }
+.process-card.disabled .p-name { color:#aaa; }
+.process-card .done-badge { position:absolute; top:8px; right:8px; background:#27ae60; color:#fff; font-size:10px; padding:2px 8px; border-radius:10px; }
+.process-card .done-by { font-size:11px; color:#27ae60; margin-top:4px; }
+
+/* Toast */
+.toast { position:fixed; top:20px; left:50%; transform:translateX(-50%); padding:12px 24px; border-radius:10px; font-size:14px; z-index:9999; animation:slideDown .3s; max-width:90%; text-align:center; }
+.toast.success { background:#27ae60; color:#fff; }
+.toast.error { background:#e74c3c; color:#fff; }
+@keyframes slideDown { from{opacity:0;transform:translateX(-50%) translateY(-20px);} to{opacity:1;transform:translateX(-50%) translateY(0);} }
+
+.no-scanner { text-align:center; padding:20px; color:#f39c12; background:#fffde7; border-radius:10px; font-size:13px; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h2>📱 工序确认</h2>
+  <div class="sub">请先输入姓名，再扫描或输入SN号</div>
+</div>
+
+<div class="page">
+  <!-- Name Input -->
+  <div class="name-section">
+    <label>👤 您的姓名</label>
+    <div class="name-input-row" id="nameRow">
+      <input type="text" id="workerName" placeholder="请输入您的姓名" onkeydown="if(event.key==='Enter')setWorkerName()">
+      <button onclick="setWorkerName()">确认</button>
+    </div>
+    <div class="name-set" id="nameSet">
+      <span>✅ 当前操作人：</span><span class="worker-name-display" id="nameDisplay"></span>
+      <span class="change-link" onclick="changeName()">切换</span>
+    </div>
+  </div>
+
+  <!-- Scan -->
+  <div class="scan-section" id="scanSection" style="display:none;">
+    <div class="scan-title">📷 扫描二维码或输入SN号</div>
+    <div id="reader"></div>
+    <div class="or-divider">或手动输入</div>
+    <div class="input-group">
+      <input type="text" id="snInput" placeholder="请输入SN号" onkeydown="if(event.key==='Enter')searchSN()">
+      <button onclick="searchSN()">查询</button>
+    </div>
+  </div>
+
+  <!-- Item Info -->
+  <div class="item-card" id="itemCard"></div>
+
+  <!-- Process Selection -->
+  <div class="process-section" id="processSection">
+    <div class="process-title">✅ 选择确认工序</div>
+    <div class="process-grid" id="processGrid"></div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+function getAPI() { return (window.APP_CONFIG && window.APP_CONFIG.API_URL) || ''; }
+
+let workerToken = null;
+let currentItem = null;
+let html5QrCode = null;
+
+function toast(msg, type) {
+  const t = document.createElement('div');
+  t.className = 'toast '+type; t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2500);
+}
+
+function authHeaders() {
+  return workerToken
+    ? { 'Authorization':'Bearer '+workerToken, 'Content-Type':'application/json' }
+    : { 'Content-Type':'application/json' };
+}
+
+// Set worker name
+async function setWorkerName() {
+  const name = document.getElementById('workerName').value.trim();
+  if (!name) return toast('请输入姓名', 'error');
+  try {
+    const res = await fetch(getAPI()+'/api/worker/checkin', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ name })
+    });
+    const data = await res.json();
+    if (!res.ok) return toast(data.error, 'error');
+
+    workerToken = data.token;
+    localStorage.setItem('workerToken', workerToken);
+    localStorage.setItem('workerName', data.workerName);
+
+    document.getElementById('nameRow').style.display = 'none';
+    document.getElementById('nameSet').style.display = 'block';
+    document.getElementById('nameDisplay').textContent = data.workerName;
+    document.getElementById('scanSection').style.display = 'block';
+
+    startScanner();
+
+    // Check if SN is in URL (from QR code)
+    const urlParams = new URLSearchParams(window.location.search);
+    const sn = urlParams.get('sn');
+    if (sn) {
+      document.getElementById('snInput').value = sn;
+      loadSN(sn);
+    }
+  } catch(e) { toast('网络错误', 'error'); }
+}
+
+function changeName() {
+  workerToken = null;
+  localStorage.removeItem('workerToken');
+  localStorage.removeItem('workerName');
+  document.getElementById('nameRow').style.display = 'flex';
+  document.getElementById('nameSet').style.display = 'none';
+  document.getElementById('scanSection').style.display = 'none';
+  document.getElementById('itemCard').style.display = 'none';
+  document.getElementById('processSection').style.display = 'none';
+  document.getElementById('workerName').value = '';
+  if (html5QrCode) { try { html5QrCode.stop(); } catch(e){} }
+}
+
+// Search SN
+async function searchSN() {
+  const sn = document.getElementById('snInput').value.trim();
+  if (!sn) return toast('请输入SN号', 'error');
+  await loadSN(sn);
+}
+
+async function loadSN(sn) {
+  try {
+    document.getElementById('itemCard').style.display = 'none';
+    document.getElementById('processSection').style.display = 'none';
+
+    const res = await fetch(getAPI()+'/api/items/sn/'+encodeURIComponent(sn), { headers: authHeaders() });
+    if (!res.ok) { const d=await res.json(); return toast(d.error, 'error'); }
+    const data = await res.json();
+    currentItem = data;
+    const item = data.item;
+
+    // Show item info (7 columns)
+    document.getElementById('itemCard').style.display = 'block';
+    document.getElementById('itemCard').innerHTML = `
+      <div class="sn-badge">SN: ${item.sn_no}</div>
+      <div class="info-grid">
+        <div class="info-item"><div class="label">合同号</div><div class="value">${item.contract_no}</div></div>
+        <div class="info-item"><div class="label">客户名称</div><div class="value">${item.customer_name||'-'}</div></div>
+        <div class="info-item full"><div class="label">项目名称</div><div class="value">${item.project_name}</div></div>
+        <div class="info-item"><div class="label">柜型</div><div class="value">${item.cabinet_type}</div></div>
+        <div class="info-item"><div class="label">柜号</div><div class="value">${item.cabinet_no}</div></div>
+        <div class="info-item"><div class="label">任务单号</div><div class="value">${item.task_order_no}</div></div>
+        <div class="info-item"><div class="label">SN号</div><div class="value">${item.sn_no}</div></div>
+      </div>
+    `;
+
+    renderProcesses(data.processes);
+    document.getElementById('processSection').style.display = 'block';
+
+  } catch(e) { toast('网络错误', 'error'); }
+}
+
+function renderProcesses(processes) {
+  const icons = { '半成品':'🔩', '原材料':'📦', '标签标识':'🏷️', '接线':'⚡' };
+  document.getElementById('processGrid').innerHTML = processes.map(p => {
+    if (p.completed) {
+      return `<div class="process-card disabled">
+        <span class="done-badge">✓ 已完成</span>
+        <div class="p-icon">${icons[p.name]||'✅'}</div>
+        <div class="p-name">${p.name}</div>
+        <div class="done-by">${p.completed_by}</div>
+      </div>`;
+    }
+    return `<div class="process-card" onclick="confirmProcess(${p.id},'${p.name}')">
+      <div class="p-icon">${icons[p.name]||'✅'}</div>
+      <div class="p-name">${p.name}</div>
+      <div class="p-hint">点击确认完成</div>
+    </div>`;
+  }).join('');
+}
+
+async function confirmProcess(processId, processName) {
+  const sn_no = currentItem.item.sn_no;
+  try {
+    const res = await fetch(getAPI()+'/api/work-records', {
+      method:'POST', headers:authHeaders(),
+      body:JSON.stringify({ sn_no, process_id: processId })
+    });
+    const data = await res.json();
+    if (!res.ok) return toast(data.error, 'error');
+    toast(data.message, 'success');
+    await loadSN(sn_no);
+  } catch(e) { toast('网络错误', 'error'); }
+}
+
+// QR Scanner
+function startScanner() {
+  if (!window.Html5Qrcode) {
+    document.getElementById('reader').innerHTML = '<div class="no-scanner">⚠️ 摄像头加载中，请使用手动输入</div>';
+    return;
+  }
+  try {
+    html5QrCode = new Html5Qrcode("reader");
+    html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 250, height: 250 } },
+      (decodedText) => {
+        document.getElementById('snInput').value = decodedText;
+        loadSN(decodedText);
+      },
+      () => {}
+    ).catch(err => {
+      document.getElementById('reader').innerHTML = '<div class="no-scanner">⚠️ 无法启动摄像头，请使用手动输入</div>';
+    });
+  } catch(e) {
+    document.getElementById('reader').innerHTML = '<div class="no-scanner">⚠️ 摄像头不可用，请使用手动输入</div>';
+  }
+}
+
+// Init - check if already logged in as worker
+(function() {
+  const savedToken = localStorage.getItem('workerToken');
+  const savedName = localStorage.getItem('workerName');
+  if (savedToken && savedName) {
+    workerToken = savedToken;
+    document.getElementById('nameRow').style.display = 'none';
+    document.getElementById('nameSet').style.display = 'block';
+    document.getElementById('nameDisplay').textContent = savedName;
+    document.getElementById('scanSection').style.display = 'block';
+    startScanner();
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const sn = urlParams.get('sn');
+    if (sn) {
+      document.getElementById('snInput').value = sn;
+      loadSN(sn);
+    }
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>二维码打印 - 生产工序追踪</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background:#f0f2f5; min-height:100vh; }
+.header { background:linear-gradient(135deg,#1a1a2e,#16213e); color:#fff; padding:16px 24px; display:flex; align-items:center; justify-content:space-between; }
+.header h2 { font-size:18px; }
+.header button { background:rgba(255,255,255,.15); border:1px solid rgba(255,255,255,.2); color:#fff; padding:6px 16px; border-radius:8px; cursor:pointer; font-size:13px; }
+.container { max-width:1200px; margin:0 auto; padding:20px; }
+.toolbar { background:#fff; border-radius:14px; padding:20px; margin-bottom:20px; box-shadow:0 2px 12px rgba(0,0,0,0.04); display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+.toolbar input { padding:10px 16px; border:1.5px solid #e0e0e0; border-radius:8px; font-size:14px; outline:none; width:280px; }
+.toolbar input:focus { border-color:#4f6ef7; }
+.toolbar button { padding:10px 20px; border:none; border-radius:8px; font-size:14px; cursor:pointer; font-weight:500; color:#fff; }
+.btn-generate { background:#4f6ef7; }
+.btn-print { background:#27ae60; }
+.btn-all { background:#f39c12; }
+.btn-docx { background:#2196F3; }
+.qr-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px,1fr)); gap:16px; }
+.qr-card { background:#fff; border-radius:14px; padding:20px; text-align:center; box-shadow:0 2px 12px rgba(0,0,0,0.04); page-break-inside:avoid; }
+.qr-card img { width:160px; height:160px; margin-bottom:8px; }
+.qr-card .sn { font-size:15px; font-weight:600; color:#1a1a2e; margin-bottom:4px; }
+.qr-card .info { font-size:12px; color:#888; }
+.loading { text-align:center; padding:40px; color:#888; }
+.address-bar { background:#fff; border-radius:14px; padding:16px 20px; margin-bottom:20px; box-shadow:0 2px 12px rgba(0,0,0,0.04); }
+.address-bar .addr-label { font-size:13px; color:#888; margin-bottom:4px; }
+.address-bar .addr-value { font-size:14px; font-weight:600; color:#1a1a2e; word-break:break-all; }
+.address-bar .addr-tip { font-size:12px; color:#f39c12; margin-top:6px; }
+@media print {
+  body { background:#fff; }
+  .header, .toolbar, .address-bar { display:none !important; }
+  .qr-grid { grid-template-columns:repeat(3, 1fr); gap:8px; }
+  .qr-card { box-shadow:none; border:1px dashed #ddd; padding:12px; }
+  .qr-card img { width:120px; height:120px; }
+}
+</style>
+</head>
+<body>
+<div class="header">
+  <h2>📱 二维码管理</h2>
+  <div>
+    <button onclick="window.location.href='/admin.html'">后台管理</button>
+    <button onclick="window.location.href='/index.html'">工人端</button>
+  </div>
+</div>
+<div class="container">
+  <div class="address-bar">
+    <div class="addr-label">🔗 服务器访问地址（确保手机和电脑在同一网络）</div>
+    <div class="addr-value" id="serverAddr"></div>
+    <div class="addr-tip">⚠️ 如果手机无法访问，请检查是否在同一WiFi/局域网，以及防火墙设置</div>
+  </div>
+  <div class="toolbar">
+    <input type="text" id="snSearch" placeholder="输入SN号搜索..." onkeydown="if(event.key==='Enter')generateQR()">
+    <button class="btn-generate" onclick="generateQR()">生成指定二维码</button>
+    <button class="btn-all" onclick="generateAllQR()">生成全部二维码</button>
+    <button class="btn-docx" onclick="gotoAdminGenerateDocx()">📄 生成WPS文档</button>
+    <button class="btn-print" onclick="window.print()">🖨️ 打印全部</button>
+  </div>
+  <div class="qr-grid" id="qrGrid">
+    <div class="loading">请点击上方按钮生成二维码</div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+function getAPI() { return (window.APP_CONFIG && window.APP_CONFIG.API_URL) || ''; }
+function getToken() { return localStorage.getItem('token'); }
+function authHeaders() { return { 'Authorization':'Bearer '+getToken() }; }
+
+// Show server address
+(function() {
+  const API = getAPI() || window.location.origin;
+  document.getElementById('serverAddr').textContent = API;
+})();
+
+async function generateQR() {
+  const sn = document.getElementById('snSearch').value.trim();
+  if (!sn) return alert('请输入SN号');
+  const grid = document.getElementById('qrGrid');
+  grid.innerHTML = '<div class="loading">加载中...</div>';
+  try {
+    const res = await fetch(getAPI()+'/api/items/sn/'+encodeURIComponent(sn), { headers: authHeaders() });
+    if (!res.ok) { grid.innerHTML = '<div class="loading">未找到该SN号</div>'; return; }
+    const data = await res.json();
+    const item = data.item;
+    grid.innerHTML = `
+      <div class="qr-card">
+        <img src="${getAPI()}/api/qr/${item.sn_no}?t=${Date.now()}" alt="QR" onerror="this.parentElement.innerHTML='<div style=padding:40px;color:red;>二维码加载失败</div>'">
+        <div class="sn">${item.sn_no}</div>
+        <div class="info">${item.project_name} / ${item.cabinet_type} / ${item.cabinet_no}</div>
+      </div>
+    `;
+  } catch(e) { grid.innerHTML = '<div class="loading">加载失败</div>'; }
+}
+
+async function generateAllQR() {
+  const grid = document.getElementById('qrGrid');
+  grid.innerHTML = '<div class="loading">正在生成所有二维码...</div>';
+  try {
+    const res = await fetch(getAPI()+'/api/items?limit=500', { headers: authHeaders() });
+    const data = await res.json();
+    if (data.items.length === 0) { grid.innerHTML = '<div class="loading">暂无数据</div>'; return; }
+    grid.innerHTML = '';
+    for (const item of data.items) {
+      const card = document.createElement('div');
+      card.className = 'qr-card';
+      card.innerHTML = `
+        <img src="${getAPI()}/api/qr/${item.sn_no}?t=${Date.now()}" alt="QR" onerror="this.style.display='none'">
+        <div class="sn">${item.sn_no}</div>
+        <div class="info">${item.project_name} / ${item.cabinet_type} / ${item.cabinet_no}</div>
+      `;
+      grid.appendChild(card);
+    }
+  } catch(e) { grid.innerHTML = '<div class="loading">加载失败</div>'; }
+}
+
+function gotoAdminGenerateDocx() {
+  window.location.href = '/admin.html';
+  setTimeout(() => alert('请在后台管理 → 数据管理 中点击"生成WPS文档"按钮'), 1000);
+}
+
+// Check auth
+(async function() {
+  const token = localStorage.getItem('token');
+  if (!token) { window.location.href = '/login.html'; return; }
+  try {
+    const res = await fetch(getAPI()+'/api/user', { headers: authHeaders() });
+    if (!res.ok) { window.location.href = '/login.html'; }
+  } catch(e) { window.location.href = '/login.html'; }
+})();
+</script>
+</body>
+</html>
