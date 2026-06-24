@@ -521,6 +521,7 @@ app.get('/api/qr/:sn', (req, res) => {
 });
 
 // ============ DOCX Export - WPS A4 Landscape ============
+// 每行数据一页：上半部分显示6列信息，下半部分SN号转为二维码
 
 // Generate DOCX with QR codes - A4 landscape, one item per page
 app.post('/api/admin/generate-docx', authMiddleware, adminMiddleware, async (req, res) => {
@@ -536,48 +537,95 @@ app.post('/api/admin/generate-docx', authMiddleware, adminMiddleware, async (req
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      const isLast = (i === items.length - 1);
 
-      // Generate QR code
+      // 生成二维码（SN号对应的链接）
       const qrPageUrl = serverUrl + '/index.html?sn=' + item.sn_no;
-      const qrBuffer = await QRCode.toBuffer(qrPageUrl, { width: 200, margin: 1 });
+      const qrBuffer = await QRCode.toBuffer(qrPageUrl, { width: 250, margin: 2 });
 
-      if (!isLast) {
-        // Header row
-        children.push(new Paragraph({
-          children: [new TextRun({ text: '合同号：' + item.contract_no + '   客户：' + (item.customer_name || '-') + '   项目：' + item.project_name, size: 24, bold: true })],
-          spacing: { before: 100, after: 80 }
-        }));
-        children.push(new Paragraph({
-          children: [new TextRun({ text: '柜型：' + item.cabinet_type + '   柜号：' + item.cabinet_no + '   任务单号：' + item.task_order_no + '   SN：' + item.sn_no, size: 24 })],
-          spacing: { before: 80, after: 200 }
-        }));
+      // ====== A4横向页面：每项一页 ======
+      // 标题行
+      children.push(new Paragraph({
+        children: [new TextRun({ text: '生产工序追踪卡', size: 36, bold: true, color: '1a1a2e' })],
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 200, after: 300 }
+      }));
 
-        // QR code centered
-        children.push(new Paragraph({
-          children: [new ImageRun({ data: qrBuffer, transformation: { width: 220, height: 220 } })],
-          alignment: AlignmentType.CENTER,
-          spacing: { before: 200, after: 100 }
-        }));
-        children.push(new Paragraph({
-          children: [new TextRun({ text: '请扫描二维码确认工序', size: 20, color: '888888' })],
-          alignment: AlignmentType.CENTER,
-          spacing: { after: 100 }
-        }));
+      // 信息表格（6列 + SN号）
+      children.push(new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            children: [
+              createInfoCell('合同号', item.contract_no),
+              createInfoCell('客户名称', item.customer_name || '-'),
+            ]
+          }),
+          new TableRow({
+            children: [
+              createInfoCell('项目名称', item.project_name),
+              createInfoCell('柜型', item.cabinet_type),
+            ]
+          }),
+          new TableRow({
+            children: [
+              createInfoCell('柜号', item.cabinet_no),
+              createInfoCell('任务单号', item.task_order_no),
+            ]
+          }),
+          new TableRow({
+            children: [
+              new TableCell({
+                columnSpan: 2,
+                children: [new Paragraph({
+                  children: [
+                    new TextRun({ text: 'SN号：', size: 24, bold: true, color: '4f6ef7' }),
+                    new TextRun({ text: item.sn_no, size: 26, bold: true, color: 'c62828' })
+                  ],
+                  alignment: AlignmentType.CENTER,
+                  spacing: { before: 80, after: 80 }
+                })],
+                borders: { top: { style: "single", size: 2, color: "4f6ef7" }, bottom: { style: "single", size: 2, color: "4f6ef7" }, left: { style: "single", size: 1, color: "e0e0e0" }, right: { style: "single", size: 1, color: "e0e0e0" } },
+              })
+            ]
+          })
+        ]
+      }));
 
-        // Page break (except after last)
-        if (i < items.length - 1) {
-          children.push(new Paragraph({ children: [new PageBreak()] }));
-        }
-      } else {
-        // Last item: only QR code, no text
-        children.push(new Paragraph({ spacing: { before: 600 } }));
-        children.push(new Paragraph({
-          children: [new ImageRun({ data: qrBuffer, transformation: { width: 300, height: 300 } })],
-          alignment: AlignmentType.CENTER,
-          spacing: { before: 200, after: 100 }
-        }));
+      // 间距
+      children.push(new Paragraph({ spacing: { before: 300 } }));
+
+      // 二维码（居中、大尺寸）
+      children.push(new Paragraph({
+        children: [new ImageRun({ data: qrBuffer, transformation: { width: 280, height: 280 } })],
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 200, after: 100 }
+      }));
+
+      // 提示文字
+      children.push(new Paragraph({
+        children: [new TextRun({ text: '↑ 请生产人员扫描此二维码确认工序 ↑', size: 20, color: '888888' })],
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 60, after: 200 }
+      }));
+
+      // 分页符（最后一项不加）
+      if (i < items.length - 1) {
+        children.push(new Paragraph({ children: [new PageBreak()] }));
       }
+    }
+
+    // 辅助函数：创建信息单元格
+    function createInfoCell(label, value) {
+      return new TableCell({
+        children: [new Paragraph({
+          children: [
+            new TextRun({ text: label + '：', size: 22, color: '666666' }),
+            new TextRun({ text: value || '-', size: 24, bold: true })
+          ],
+          spacing: { before: 120, after: 120 }
+        })],
+        borders: { top: { style: "single", size: 1, color: "e0e0e0" }, bottom: { style: "single", size: 1, color: "e0e0e0" }, left: { style: "single", size: 1, color: "e0e0e0" }, right: { style: "single", size: 1, color: "e0e0e0" } },
+      });
     }
 
     const doc = new Document({
@@ -585,14 +633,14 @@ app.post('/api/admin/generate-docx', authMiddleware, adminMiddleware, async (req
         properties: {
           page: {
             size: {
-              width: 16840,  // A4 landscape
-              height: 11900
+              width: 16840,  // A4横向 297mm
+              height: 11900  // A4横向 210mm
             },
             margin: {
-              top: 800,
-              bottom: 800,
-              left: 1000,
-              right: 1000
+              top: 600,
+              bottom: 600,
+              left: 800,
+              right: 800
             }
           }
         },
@@ -602,7 +650,7 @@ app.post('/api/admin/generate-docx', authMiddleware, adminMiddleware, async (req
 
     const buffer = await Packer.toBuffer(doc);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-    res.setHeader('Content-Disposition', 'attachment; filename="' + encodeURIComponent('二维码打印_') + new Date().toISOString().slice(0, 10) + '.docx"');
+    res.setHeader('Content-Disposition', 'attachment; filename="' + encodeURIComponent('工序追踪卡_') + new Date().toISOString().slice(0, 10) + '.docx"');
     res.send(buffer);
   } catch (e) {
     console.error('DOCX generation error:', e);

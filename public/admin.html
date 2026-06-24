@@ -232,10 +232,10 @@ tr:hover td { background:#fafbff; }
       <button class="btn-sm" onclick="saveBaseUrl()">💾 保存</button>
       <div style="background:#fffde7;border:1px solid #ffe082;border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12px;color:#666;line-height:1.8;">
         <strong>💡 二维码地址说明：</strong><br>
-        • <b>留空</b> = 自动用当前浏览器地址（推荐：用 <code id="lanIpDisplay" style="background:#e8e8e8;padding:1px 6px;border-radius:3px;">http://192.168.5.32:3000</code> 访问后台再生成）<br>
-        • <b>手动填写</b> = 所有二维码都用你填的地址（例如局域网IP）<br>
-        • ⚠️ 如果生产人员在不同网络，需要公网地址（localtunnel/ngrok/云部署）<br>
-        • 生产人员只能看到扫码那台的柜子信息，无法进入后台
+        • <b>留空</b> = 自动用当前浏览器地址生成二维码（推荐）<br>
+        • <b>手动填写</b> = 所有二维码都用你填的地址<br>
+        • ⚠️ 部署到云端后，二维码自动指向云端地址，生产人员扫码无拦截直达<br>
+        • 生产人员只能看到扫码那台柜子的信息，无法进入后台
       </div>
           <button class="btn-sm" onclick="addSingleItem()">➕ 添加单条</button>
         </div>
